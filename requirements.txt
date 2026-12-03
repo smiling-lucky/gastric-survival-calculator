@@ -1,5 +1,6 @@
-# Versions match the local development machine. Streamlit Community Cloud installs from this file.
-streamlit==1.59.2
+# Streamlit Community Cloud installs these pinned dependencies.
+streamlit==1.62.0
+starlette==1.10.0
 joblib==1.5.3
 scikit-survival==0.28.0
 scikit-learn==1.9.0
