@@ -1,120 +1,89 @@
 from __future__ import annotations
 
-import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
+from matplotlib.patches import FancyBboxPatch
+from matplotlib.ticker import PercentFormatter
 
-plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial"]
-plt.rcParams["axes.unicode_minus"] = False
 
-INDIVIDUAL_CURVE_COLOR = "#7B2CBF"
+INK = "#193340"
+MUTED = "#475E68"
+INDIVIDUAL = "#183C53"
+LOW_RISK = "#2D766D"
+HIGH_RISK = "#A4523C"
 
 
 def plot_survival(
     curve: pd.DataFrame,
     km: pd.DataFrame,
     risk_group: str,
-    colors: dict[str, str],
-    event_probability: dict[str, float],
+    calibrated_survival: dict[str, float],
 ) -> Figure:
-    fig, ax = plt.subplots(figsize=(6.4, 4.2), dpi=300, layout="constrained")
-    fig.patch.set_facecolor("white")
-    ax.set_facecolor("white")
-    for group_name, color in (("Low risk", colors["low"]), ("High risk", colors["high"])):
-        subset = km[km["Risk_group"] == group_name].sort_values("Time")
+    fig = Figure(figsize=(6.4, 4.8), dpi=300, facecolor="white")
+    fig.text(
+        0.058, 0.946, "Overall survival after surgery",
+        va="top", fontsize=17.5, fontweight="bold", color=INK,
+    )
+    ax = fig.add_axes((0.135, 0.303, 0.807, 0.468))
+
+    (individual,) = ax.plot(
+        curve["Years"], curve["Survival"], color=INDIVIDUAL, linewidth=2.75,
+        label="Individual prediction", solid_capstyle="round", zorder=4,
+    )
+    legend_handles = [individual]
+    for group, label, color, dash in (
+        ("Low risk", "Low-risk KM", LOW_RISK, (5, 2)),
+        ("High risk", "High-risk KM", HIGH_RISK, (2, 2)),
+    ):
+        subset = km[km["Risk_group"] == group].sort_values("Time")
         years = subset["Time"].to_numpy(float) / 365.0
-        survival = subset["Survival"].to_numpy(float)
-        lower = subset["CI_lower"].to_numpy(float)
-        upper = subset["CI_upper"].to_numpy(float)
-        selected = group_name == risk_group
-        ax.fill_between(years, lower, upper, color=color, alpha=0.16, linewidth=0, zorder=1)
-        ax.step(
-            years,
-            survival,
-            where="post",
-            color=color,
-            linewidth=2.2 if selected else 1.45,
-            linestyle="-" if selected else "--",
-            label=f"{group_name} KM",
-            zorder=3 if selected else 2,
-            solid_capstyle="butt",
+        ax.fill_between(
+            years, subset["CI_lower"], subset["CI_upper"], step="post",
+            color=color, alpha=0.11, linewidth=0, zorder=1,
         )
-    ax.plot(
-        curve["Years"],
-        curve["Survival"],
-        color=INDIVIDUAL_CURVE_COLOR,
-        linewidth=2.15,
-        label="Individual predicted survival",
-        zorder=4,
-        solid_capstyle="round",
+        (line,) = ax.step(
+            years, subset["Survival"], where="post", color=color,
+            linewidth=2.1 if group == risk_group else 1.7,
+            dashes=dash, label=label, zorder=3,
+        )
+        legend_handles.append(line)
+
+    fig.legend(
+        handles=legend_handles, loc="center left", bbox_to_anchor=(0.058, 0.837),
+        ncols=3, frameon=False, borderaxespad=0, handlelength=2.3,
+        handletextpad=0.6, columnspacing=1.4, fontsize=10.7, labelcolor=MUTED,
     )
-    label_box = dict(boxstyle="round,pad=0.16", facecolor="white", edgecolor="#EEEEEE", linewidth=0.4, alpha=1)
-    for years, label in ((1.0, "1-year"), (3.0, "3-year"), (5.0, "5-year")):
-        ax.axvline(years, color="#D5D5D5", linestyle=(0, (1.2, 1.8)), linewidth=0.8, zorder=0)
-        survival = 1.0 - float(event_probability[label])
-        ax.scatter(
-            [years],
-            [survival],
-            color=INDIVIDUAL_CURVE_COLOR,
-            edgecolors="white",
-            linewidths=0.9,
-            zorder=6,
-            s=42,
-        )
-        if years >= 4.5 and survival > 0.82:
-            xytext, ha, va = (-6, -24), "right", "top"
-        elif years >= 4.5:
-            xytext, ha, va = (-8, 42), "right", "bottom"
-        elif survival > 0.88:
-            xytext, ha, va = (9, 7), "left", "bottom"
-        elif survival < 0.16:
-            xytext, ha, va = (10, 46), "left", "bottom"
-        else:
-            xytext, ha, va = (9, 10), "left", "bottom"
-        ax.annotate(
-            f"{label} OS {survival * 100:.0f}%",
-            (years, survival),
-            textcoords="offset points",
-            xytext=xytext,
-            ha=ha,
-            va=va,
-            fontsize=9,
-            color="#1A1A1A",
-            bbox=label_box,
-            clip_on=False,
-            zorder=7,
-        )
-    ax.set_xlim(0, 5.05)
-    ax.set_ylim(-0.02, 1.16)
-    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    ax.set_xlabel("Years after surgery", fontsize=10.5, color="#1A1A1A", labelpad=5)
-    ax.set_ylabel("Overall survival probability", fontsize=10.5, color="#1A1A1A", labelpad=5)
-    ax.set_title(
-        f"Individual survival vs OOF-grouped KM ({risk_group})",
-        fontsize=12,
-        color="#1A1A1A",
-        pad=8,
-        loc="left",
-    )
-    ax.tick_params(labelsize=8.5, length=3.2, width=0.6, colors="#333333")
-    ax.yaxis.grid(True, color="#E6E6E6", linewidth=0.7, zorder=0)
+
+    ax.set_xticks(range(6))
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1])
+    ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0))
+    ax.set(xlim=(0, 5.04), ylim=(0, 1.035))
+    ax.set_xlabel("Years after surgery", fontsize=11, color=INK, labelpad=7)
+    ax.set_ylabel("Survival probability", fontsize=11, color=INK, labelpad=9)
+    ax.tick_params(axis="both", labelsize=10.4, colors=MUTED, length=0, pad=7)
     ax.set_axisbelow(True)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color("#4A4A4A")
-        ax.spines[side].set_linewidth(0.7)
-    one_year_survival = 1.0 - float(event_probability["1-year"])
-    legend = ax.legend(
-        frameon=True,
-        loc="upper right" if one_year_survival < 0.45 else "lower left",
-        fontsize=8.2,
-        borderpad=0.45,
-        handlelength=2.4,
-        labelcolor="#222222",
+    ax.yaxis.grid(True, color="#E1E9EC", linewidth=0.85)
+    ax.spines[["top", "left", "right"]].set_visible(False)
+    ax.spines["bottom"].set(color="#A8BBC2", linewidth=0.85)
+
+    summary = FancyBboxPatch(
+        (0.058, 0.045), 0.884, 0.137,
+        boxstyle="round,pad=0,rounding_size=0.018",
+        transform=fig.transFigure, facecolor="#F0F5F6", edgecolor="none", zorder=0,
     )
-    legend.get_frame().set_facecolor("white")
-    legend.get_frame().set_edgecolor("#E4E4E4")
-    legend.get_frame().set_linewidth(0.6)
-    legend.set_zorder(8)
+    fig.add_artist(summary)
+    fig.text(
+        0.09, 0.1135, "Calibrated\nsurvival", va="center", linespacing=1.25,
+        fontsize=10.7, color=MUTED,
+    )
+    for x, label, key in (
+        (0.43, "1 year", "1-year"),
+        (0.62, "3 years", "3-year"),
+        (0.81, "5 years", "5-year"),
+    ):
+        fig.text(x, 0.142, label, ha="center", va="center", fontsize=10.4, color=MUTED)
+        fig.text(
+            x, 0.088, f"{calibrated_survival[key]:.1%}", ha="center", va="center",
+            fontsize=15.5, color=INK, fontweight="bold",
+        )
     return fig

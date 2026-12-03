@@ -1,13 +1,9 @@
 from __future__ import annotations
 
-import matplotlib.pyplot as plt
 import streamlit as st
 
 from src.inference import load_bundle, predict_case
 from src.plots import plot_survival
-
-plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial"]
-plt.rcParams["axes.unicode_minus"] = False
 
 st.set_page_config(
     page_title="Gastric Cancer Postoperative Survival Calculator",
@@ -164,19 +160,17 @@ with right:
             ("1-year event probability", "3-year event probability", "5-year event probability"),
         ):
             column.metric(title, f"{p[label]*100:.1f}%", help="1 − calibrated survival probability")
-        st.caption(
-            "Event probabilities come from the Cox calibrator and match the final-model prediction table. "
-            "The curve is the native ExtraSurvivalTrees survival function."
-        )
         fig = plot_survival(
             result["survival_curve"],
             bundle["km"],
             result["risk_group"],
-            config["colors"],
-            result["event_probability"],
+            result["survival_probability_calibrated"],
         )
         st.pyplot(fig, width=640)
-        plt.close(fig)
+        st.caption(
+            "The individual curve comes from ExtraSurvivalTrees. Shaded bands show Kaplan–Meier "
+            "confidence intervals. The 1-, 3-, and 5-year probabilities come from the Cox calibrator."
+        )
         out_of_range = []
         stats = config["feature_stats"]
         for name, value in collected.items():
